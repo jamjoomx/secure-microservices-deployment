@@ -1,0 +1,86 @@
+version: "3.9"
+
+services:
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: reverse-proxy
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - vote-app
+      - results-app
+    networks:
+      - frontend
+    restart: unless-stopped
+
+  vote-app:
+    build: ./app/vote
+    container_name: vote-app
+    expose:
+      - "8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ConnectionStrings__Default=Host=db;Database=voting;Username=voting_user;Password_File=/run/secrets/db_password
+    depends_on:
+      db:
+        condition: service_healthy
+    secrets:
+      - db_password
+    networks:
+      - frontend
+      - backend
+    restart: unless-stopped
+
+  results-app:
+    build: ./app/results
+    container_name: results-app
+    expose:
+      - "8081"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ConnectionStrings__Default=Host=db;Database=voting;Username=voting_user;Password_File=/run/secrets/db_password
+    depends_on:
+      db:
+        condition: service_healthy
+    secrets:
+      - db_password
+    networks:
+      - frontend
+      - backend
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    container_name: voting-db
+    environment:
+      - POSTGRES_DB=voting
+      - POSTGRES_USER=voting_user
+      - POSTGRES_PASSWORD_FILE=/run/secrets/db_password
+    secrets:
+      - db_password
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U voting_user -d voting"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+secrets:
+  db_password:
+    file: ./secrets/db_password.txt
+
+networks:
+  frontend:
+    driver: bridge
+  backend:
+    driver: bridge
+    internal: true # db is not reachable from outside the backend network
+
+volumes:
+  db-data:

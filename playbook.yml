@@ -1,0 +1,21 @@
+---
+- name: Provision and deploy secure voting application stack
+  hosts: app_servers
+  become: true
+
+  vars:
+    app_repo_path: /opt/voting-app
+
+  roles:
+    - docker
+    - app
+
+  post_tasks:
+    - name: Verify all containers are running
+      ansible.builtin.command: docker compose -f {{ app_repo_path }}/docker-compose.yml ps --status running
+      register: compose_status
+      changed_when: false
+
+    - name: Show running services
+      ansible.builtin.debug:
+        var: compose_status.stdout_lines
